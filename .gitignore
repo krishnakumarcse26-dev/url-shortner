@@ -1,0 +1,30 @@
+# Database — never upload user data
+urls.db
+*.db
+instance/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.so
+
+# Virtual environment — never upload
+venv/
+.venv/
+env/
+smartenv/
+
+# Environment variables
+.env
+*.env
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

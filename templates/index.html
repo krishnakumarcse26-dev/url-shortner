@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SnapURL — URL Shortener</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar">
+  <div class="nav-brand">
+    <span class="brand-icon">⚡</span>
+    <span class="brand-name">SnapURL</span>
+  </div>
+  <div class="nav-stats">
+    <span class="nav-stat"><strong>{{ total_urls }}</strong> links</span>
+    <span class="nav-divider">·</span>
+    <span class="nav-stat"><strong>{{ total_clicks }}</strong> total clicks</span>
+  </div>
+</nav>
+
+<div class="container">
+
+  <!-- HERO + FORM -->
+  <div class="hero">
+    <div class="hero-text">
+      <h1 class="hero-title">Shorten. Share. <span class="accent">Track.</span></h1>
+      <p class="hero-sub">Paste your long URL below and get a short link instantly. Every click is tracked with analytics.</p>
+    </div>
+
+    <form class="shorten-form" action="/shorten" method="POST">
+      <div class="form-main">
+        <div class="input-wrap">
+          <span class="input-icon">🔗</span>
+          <input type="url" name="url" placeholder="https://your-very-long-url.com/paste/it/here" required class="url-input"/>
+        </div>
+        <button type="submit" class="btn-shorten">Shorten →</button>
+      </div>
+      <div class="form-extras">
+        <input type="text" name="title" placeholder="Label (optional)" class="extra-input"/>
+        <input type="text" name="custom_code" placeholder="Custom code (optional)" maxlength="20" class="extra-input"/>
+      </div>
+    </form>
+  </div>
+
+  <!-- SUMMARY CARDS -->
+  <div class="cards-grid">
+    <div class="stat-card">
+      <div class="stat-icon">🔗</div>
+      <div class="stat-val">{{ total_urls }}</div>
+      <div class="stat-label">Links Created</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">👆</div>
+      <div class="stat-val">{{ total_clicks }}</div>
+      <div class="stat-label">Total Clicks</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">🏆</div>
+      <div class="stat-val">{% if top_url %}{{ top_url['clicks'] }}{% else %}0{% endif %}</div>
+      <div class="stat-label">Most Clicked</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">📈</div>
+      <div class="stat-val">{% if total_urls > 0 %}{{ (total_clicks / total_urls)|round(1) }}{% else %}0{% endif %}</div>
+      <div class="stat-label">Avg Clicks / Link</div>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <!-- LINKS TABLE -->
+    <div class="panel links-panel">
+      <div class="panel-header">
+        <div class="panel-title">Your Links</div>
+        <input type="text" id="searchInput" placeholder="Search links..." class="search-input" oninput="filterLinks()"/>
+      </div>
+
+      {% if urls %}
+      <div class="links-list" id="linksList">
+        {% for u in urls %}
+        <div class="link-row" data-title="{{ (u['title'] or '') | lower }}" data-url="{{ u['original'] | lower }}">
+          <div class="link-left">
+            <div class="link-short">
+              <a href="/{{ u['short_code'] }}" target="_blank" class="short-link">
+                {{ base_url }}{{ u['short_code'] }}
+              </a>
+              <button class="btn-copy" onclick="copyLink('{{ base_url }}{{ u['short_code'] }}')" title="Copy">⎘</button>
+            </div>
+            <div class="link-original" title="{{ u['original'] }}">
+              {% if u['title'] %}<span class="link-title-badge">{{ u['title'] }}</span>{% endif %}
+              {{ u['original'][:60] }}{% if u['original']|length > 60 %}...{% endif %}
+            </div>
+            <div class="link-meta">
+              <span class="meta-date">{{ u['created_at'][:10] }}</span>
+              <span class="meta-dot">·</span>
+              <span class="meta-clicks">{{ u['clicks'] }} click{{ 's' if u['clicks'] != 1 }}</span>
+            </div>
+          </div>
+          <div class="link-right">
+            <div class="click-bar-wrap" title="{{ u['clicks'] }} clicks">
+              <div class="click-bar" style="width: {% if total_clicks > 0 %}{{ [((u['clicks'] / total_clicks) * 100)|round, 100]|min }}{% else %}0{% endif %}%"></div>
+            </div>
+            <div class="link-actions">
+              <button class="btn-stats" onclick="showStats({{ u['id'] }}, '{{ u['short_code'] }}')" title="Analytics">📊</button>
+              <a href="/delete/{{ u['id'] }}" class="btn-delete" onclick="return confirm('Delete this link?')" title="Delete">✕</a>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <div id="noResults" class="empty-state" style="display:none;">
+        <div class="empty-icon">🔍</div>
+        <p>No links match your search.</p>
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">⚡</div>
+        <p>No links yet. Paste a URL above to get started!</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- CHART PANEL -->
+    <div class="right-col">
+      <div class="panel chart-panel">
+        <div class="panel-title">Clicks — last 7 days</div>
+        {% if daily_clicks %}
+        <canvas id="clicksChart" height="180"></canvas>
+        {% else %}
+        <div class="empty-state small"><div class="empty-icon">📊</div><p>No click data yet.</p></div>
+        {% endif %}
+      </div>
+
+      <!-- STATS MODAL PANEL -->
+      <div class="panel stats-panel" id="statsPanel" style="display:none;">
+        <div class="panel-header">
+          <div class="panel-title" id="statsTitle">Link Analytics</div>
+          <button class="btn-close-stats" onclick="closeStats()">✕</button>
+        </div>
+        <div id="statsBody" class="stats-body"></div>
+      </div>
+
+      {% if top_url %}
+      <div class="panel top-panel">
+        <div class="panel-title">🏆 Top Link</div>
+        <div class="top-code">{{ base_url }}{{ top_url['short_code'] }}</div>
+        <div class="top-original">{{ top_url['original'][:50] }}{% if top_url['original']|length > 50 %}...{% endif %}</div>
+        <div class="top-clicks"><strong>{{ top_url['clicks'] }}</strong> clicks</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- COPY TOAST -->
+<div class="toast" id="toast">✓ Copied to clipboard!</div>
+
+<script>
+// ── Chart ─────────────────────────────────────────────────
+const DAILY = {{ daily_clicks | tojson }};
+if (DAILY.length > 0) {
+  const labels  = DAILY.map(r => r.day);
+  const counts  = DAILY.map(r => r.count);
+  new Chart(document.getElementById('clicksChart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Clicks',
+        data: counts,
+        backgroundColor: '#1a6bcc',
+        borderRadius: 6,
+        borderSkipped: false
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 11 } }, grid: { color: '#f0f0f0' } },
+        x: { ticks: { font: { size: 11 } }, grid: { display: false } }
+      }
+    }
+  });
+}
+
+// ── Copy to clipboard ─────────────────────────────────────
+function copyLink(url) {
+  navigator.clipboard.writeText(url).then(() => {
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2000);
+  });
+}
+
+// ── Search / filter ───────────────────────────────────────
+function filterLinks() {
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  const rows = document.querySelectorAll('.link-row');
+  let visible = 0;
+  rows.forEach(row => {
+    const match = row.dataset.title.includes(q) || row.dataset.url.includes(q);
+    row.style.display = match ? '' : 'none';
+    if (match) visible++;
+  });
+  document.getElementById('noResults').style.display = visible === 0 ? 'block' : 'none';
+}
+
+// ── Link stats panel ──────────────────────────────────────
+async function showStats(id, code) {
+  const panel = document.getElementById('statsPanel');
+  const body  = document.getElementById('statsBody');
+  const title = document.getElementById('statsTitle');
+  panel.style.display = 'block';
+  body.innerHTML = '<p style="color:#aaa;font-size:13px;padding:10px 0;">Loading...</p>';
+  try {
+    const res  = await fetch(`/api/stats/${id}`);
+    const data = await res.json();
+    title.textContent = data.title || code;
+    body.innerHTML = `
+      <div class="stats-row"><span>Short code</span><strong>/${data.short_code}</strong></div>
+      <div class="stats-row"><span>Total clicks</span><strong>${data.clicks}</strong></div>
+      <div class="stats-row"><span>Created</span><strong>${data.created_at.slice(0,10)}</strong></div>
+      <div class="stats-row original-row"><span>Original</span><span class="stats-orig">${data.original}</span></div>
+      ${data.daily.length > 0 ? `
+      <div class="stats-chart-wrap">
+        <canvas id="miniChart" height="100"></canvas>
+      </div>` : '<p style="font-size:12px;color:#aaa;margin-top:10px;">No click data yet.</p>'}
+    `;
+    if (data.daily.length > 0) {
+      new Chart(document.getElementById('miniChart'), {
+        type: 'line',
+        data: {
+          labels: data.daily.map(d => d.day).reverse(),
+          datasets: [{ label: 'Clicks', data: data.daily.map(d => d.count).reverse(),
+            borderColor: '#1a6bcc', backgroundColor: 'rgba(26,107,204,0.1)',
+            tension: 0.4, fill: true, pointRadius: 3 }]
+        },
+        options: { plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { stepSize: 1, font:{size:10} } },
+                    x: { ticks: { font:{size:10} } } } }
+      });
+    }
+  } catch(e) {
+    body.innerHTML = '<p style="color:red;font-size:13px;">Failed to load stats.</p>';
+  }
+}
+
+function closeStats() {
+  document.getElementById('statsPanel').style.display = 'none';
+}
+</script>
+
+</body>
+</html>
